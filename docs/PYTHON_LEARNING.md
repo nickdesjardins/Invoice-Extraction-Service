@@ -936,7 +936,7 @@ try:
     payload: Any = json.loads(cleaned)
 except json.JSONDecodeError as exc:
     # Recover the JSON object from surrounding prose before giving up.
-    match = _TRAILING_OBJECT_RE.search(cleaned)
+    payload = _recover_json_object(cleaned)
 ```
 
 `try` runs code that may fail. If decoding fails with `JSONDecodeError`, `except`
@@ -954,9 +954,11 @@ Read the full function in this order:
 6. Call `InvoiceData.model_validate(payload)`.
 7. Translate a Pydantic validation failure into the service's own exception type.
 
-The recovery regex is greedy: it matches from an opening brace through the last
-closing brace it can reach. It is not a general parser for multiple JSON objects
-or balanced braces; `json.loads` still has to validate the extracted text.
+The recovery helper tries `json.JSONDecoder.raw_decode` at opening braces and
+keeps the last complete object. The decoder reports where an object ends,
+respecting nested objects and quoted strings. The helper skips past that whole
+object before searching again, so a line item cannot replace its parent invoice.
+Pydantic still validates the recovered object's shape.
 
 **Run:** deliberately cause and catch a parsing failure:
 

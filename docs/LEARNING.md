@@ -108,15 +108,19 @@ code fences, apologies, and "Here's a thinking process:" preambles.
 
 We still handle this tier, because it happens even when you ask for better. See
 `parse_invoice_json` in [`app/extractors.py`](../app/extractors.py): it strips markdown fences,
-and if that fails it searches for a JSON object embedded in surrounding prose:
+and if parsing the full response fails it searches for a JSON object embedded in
+surrounding prose:
 
 ```python
-_TRAILING_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
+payload = _recover_json_object(cleaned)
 ```
 
-That regex exists because a real model in an early benchmark run (`nemotron-3.5-lightning`)
+That recovery exists because a real model in an early benchmark run (`nemotron-3.5-lightning`)
 answered with a chain of thought followed by valid JSON. Defensive parsing is not paranoia, it is
-a documented observation.
+a documented observation. The helper uses `json.JSONDecoder.raw_decode` to find
+each complete object's end, keeps the last object, and leaves schema validation
+to Pydantic. Braces in the explanation or inside JSON strings do not merge
+separate objects into an invalid candidate.
 
 ### Tier 2: JSON mode
 

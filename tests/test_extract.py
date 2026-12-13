@@ -396,6 +396,24 @@ class TestParseInvoiceJson:
         assert parse_invoice_json(noisy, provider="test").invoice_number == "NW-2024-0187"
 
     @pytest.mark.parametrize(
+        ("prefix", "suffix"),
+        [
+            ("Inspect {vendor_name} and {items}.\n", ""),
+            ('Example: {"vendor_name": "Example"}\nFinal invoice:\n', ""),
+            ("", "\nDone {checking complete}."),
+        ],
+    )
+    def test_recovers_invoice_when_surrounding_prose_contains_braces(
+        self, prefix: str, suffix: str
+    ) -> None:
+        payload = {**VALID_INVOICE_PAYLOAD, "vendor_name": 'Northwind {HQ} "Accounts"'}
+        noisy = prefix + json.dumps(payload) + suffix
+
+        invoice = parse_invoice_json(noisy, provider="test")
+
+        assert invoice == InvoiceData.model_validate(payload)
+
+    @pytest.mark.parametrize(
         "raw", [None, "", "   ", "no json here at all", "[]", "42", '{"vendor_name": 1}']
     )
     def test_rejects_unusable_output(self, raw: Optional[str]) -> None:
@@ -464,6 +482,21 @@ async def test_valid_invoice_text_parses_into_invoice_data(
     system, user = call["messages"]
     assert system["role"] == "system" and "accounts-payable" in system["content"]
     assert user["role"] == "user" and SAMPLE_INVOICE_TEXT in user["content"]
+
+
+@pytest.mark.asyncio
+async def test_reasoning_braces_do_not_trigger_model_fallback(
+    router: Callable[..., FakeRouter]
+) -> None:
+    noisy = "Inspect {vendor_name} and {items}.\n" + json.dumps(VALID_INVOICE_PAYLOAD)
+    fake = router({PRIMARY_MODEL: {"content": noisy}})
+
+    invoice, model_used, fallback_triggered = await extract_invoice(SAMPLE_INVOICE_TEXT)
+
+    assert invoice.invoice_number == "NW-2024-0187"
+    assert model_used == PRIMARY_MODEL
+    assert fallback_triggered is False
+    assert fake.models_called == [PRIMARY_MODEL]
 
 
 @pytest.mark.asyncio

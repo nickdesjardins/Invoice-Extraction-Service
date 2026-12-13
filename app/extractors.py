@@ -237,14 +237,31 @@ def strict_json_schema() -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 _CODE_FENCE_RE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL | re.IGNORECASE)
-#: Some reasoning models emit a chain of thought before the JSON despite the
-#: instructions; recover the last balanced object rather than failing the call.
-_TRAILING_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
 
 
 def _strip_code_fences(raw: str) -> str:
     match = _CODE_FENCE_RE.match(raw)
     return match.group(1) if match else raw.strip()
+
+
+def _recover_json_object(text: str) -> Optional[dict[str, Any]]:
+    """Recover the last complete JSON object from surrounding model prose.
+
+    Let the JSON decoder find each object's end so braces in reasoning, nested
+    items and quoted strings cannot turn separate objects into one candidate.
+    Skip the whole decoded object before looking for the next one.
+    """
+    decoder = json.JSONDecoder()
+    recovered = None
+    position = 0
+    while True:
+        start = text.find("{", position)
+        if start == -1:
+            return recovered
+        try:
+            recovered, position = decoder.raw_decode(text, start)
+        except json.JSONDecodeError:
+            position = start + 1
 
 
 def parse_invoice_json(raw: Optional[str], *, provider: str) -> InvoiceData:
@@ -261,15 +278,8 @@ def parse_invoice_json(raw: Optional[str], *, provider: str) -> InvoiceData:
         payload: Any = json.loads(cleaned)
     except json.JSONDecodeError as exc:
         # Recover the JSON object from surrounding prose before giving up.
-        match = _TRAILING_OBJECT_RE.search(cleaned)
-        if not match:
-            raise SchemaValidationError(
-                f"model returned invalid JSON at position {exc.pos}: {exc.msg}",
-                provider=provider,
-            ) from exc
-        try:
-            payload = json.loads(match.group(0))
-        except json.JSONDecodeError:
+        payload = _recover_json_object(cleaned)
+        if payload is None:
             raise SchemaValidationError(
                 f"model returned invalid JSON at position {exc.pos}: {exc.msg}",
                 provider=provider,

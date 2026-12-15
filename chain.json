@@ -1,30 +1,27 @@
 {
   "version": 1,
   "fingerprint": "fd8d695aa2c6483d",
-  "tested": "2026-12-08T18:27:31Z",
+  "tested": "2026-12-15T01:44:33Z",
   "chain": [
     "nvidia/nemotron-3.5-super-vl:free",
     "meta/muse-ember-1.1:free"
   ],
   "test": {
-    "started": "2026-12-08T18:25:46Z",
+    "started": "2026-12-15T01:43:13Z",
     "found": [
       "meta/muse-ember-1.1:free",
       "liquid/lfm-3-1.7b:free",
-      "particle-ai/particle-1:free",
-      "nvidia/nemotron-3.5-super-vl:free"
+      "nvidia/nemotron-3.5-super-vl:free",
+      "z-ai/glm-5.3:free"
     ],
     "tested": [
-      "baidu/ernie-5.5-flash-preview:free",
       "nvidia/nemotron-3.5-super-vl:free",
       "meta/muse-ember-1.1:free",
-      "liquid/lfm-3-1.7b:free",
-      "particle-ai/particle-1:free"
+      "z-ai/glm-5.3:free",
+      "liquid/lfm-3-1.7b:free"
     ],
     "left_out": [],
-    "gone": [
-      "baidu/ernie-5.5-flash-preview:free"
-    ],
+    "gone": [],
     "cases": [
       {
         "id": "email-invoice",
@@ -58,107 +55,75 @@
     "timeout_seconds": 30.0,
     "calls": [
       {
-        "model": "baidu/ernie-5.5-flash-preview:free",
-        "case": "email-invoice",
-        "outcome": "no_answer",
-        "correct": null,
-        "seconds": 0.19,
-        "error_type": "ProviderError"
-      },
-      {
         "model": "meta/muse-ember-1.1:free",
         "case": "email-invoice",
         "outcome": "answered",
         "correct": true,
-        "seconds": 3.6,
+        "seconds": 6.3,
         "error_type": null
+      },
+      {
+        "model": "z-ai/glm-5.3:free",
+        "case": "email-invoice",
+        "outcome": "no_answer",
+        "correct": null,
+        "seconds": 0.49,
+        "error_type": "ProviderRateLimitError"
+      },
+      {
+        "model": "liquid/lfm-3-1.7b:free",
+        "case": "email-invoice",
+        "outcome": "no_answer",
+        "correct": null,
+        "seconds": 8.65,
+        "error_type": "ContentBlockedError"
       },
       {
         "model": "nvidia/nemotron-3.5-super-vl:free",
         "case": "email-invoice",
-        "outcome": "answered",
-        "correct": true,
-        "seconds": 14.06,
-        "error_type": null
-      },
-      {
-        "model": "liquid/lfm-3-1.7b:free",
-        "case": "email-invoice",
         "outcome": "no_answer",
         "correct": null,
-        "seconds": 6.74,
-        "error_type": "ContentBlockedError"
-      },
-      {
-        "model": "baidu/ernie-5.5-flash-preview:free",
-        "case": "ocr-receipt",
-        "outcome": "no_answer",
-        "correct": null,
-        "seconds": 0.15,
-        "error_type": "ProviderError"
-      },
-      {
-        "model": "particle-ai/particle-1:free",
-        "case": "email-invoice",
-        "outcome": "no_answer",
-        "correct": null,
-        "seconds": 8.24,
-        "error_type": "ProviderRateLimitError"
+        "seconds": 30.01,
+        "error_type": "ProviderTimeoutError"
       },
       {
         "model": "meta/muse-ember-1.1:free",
         "case": "ocr-receipt",
         "outcome": "answered",
         "correct": true,
-        "seconds": 2.5,
+        "seconds": 6.42,
         "error_type": null
+      },
+      {
+        "model": "z-ai/glm-5.3:free",
+        "case": "ocr-receipt",
+        "outcome": "no_answer",
+        "correct": null,
+        "seconds": 0.44,
+        "error_type": "ProviderRateLimitError"
       },
       {
         "model": "liquid/lfm-3-1.7b:free",
         "case": "ocr-receipt",
-        "outcome": "answered",
-        "correct": true,
-        "seconds": 9.23,
-        "error_type": null
+        "outcome": "no_answer",
+        "correct": null,
+        "seconds": 8.57,
+        "error_type": "ContentBlockedError"
       },
       {
         "model": "meta/muse-ember-1.1:free",
         "case": "eur-invoice",
         "outcome": "answered",
         "correct": true,
-        "seconds": 2.12,
+        "seconds": 4.65,
         "error_type": null
-      },
-      {
-        "model": "particle-ai/particle-1:free",
-        "case": "ocr-receipt",
-        "outcome": "no_answer",
-        "correct": null,
-        "seconds": 8.24,
-        "error_type": "ProviderRateLimitError"
-      },
-      {
-        "model": "nvidia/nemotron-3.5-super-vl:free",
-        "case": "ocr-receipt",
-        "outcome": "no_answer",
-        "correct": null,
-        "seconds": 20.51,
-        "error_type": "ContentBlockedError"
-      },
-      {
-        "model": "liquid/lfm-3-1.7b:free",
-        "case": "eur-invoice",
-        "outcome": "no_answer",
-        "correct": null,
-        "seconds": 6.71,
-        "error_type": "ContentBlockedError"
       },
       {
         "model": "meta/muse-ember-1.1:free",
         "case": "service-invoice",
         "outcome": "no_answer",
         "correct": null,
-        "seconds": 7.91,
+        "seconds": 11.33,
         "error_type": "ContentBlockedError"
       },
       {
@@ -166,15 +131,23 @@
         "case": "discount-shipping",
         "outcome": "answered",
         "correct": true,
-        "seconds": 2.12,
+        "seconds": 5.44,
         "error_type": null
+      },
+      {
+        "model": "nvidia/nemotron-3.5-super-vl:free",
+        "case": "ocr-receipt",
+        "outcome": "no_answer",
+        "correct": null,
+        "seconds": 30.0,
+        "error_type": "ProviderTimeoutError"
       },
       {
         "model": "meta/muse-ember-1.1:free",
         "case": "prompt-injection",
         "outcome": "answered",
         "correct": true,
-        "seconds": 1.87,
+        "seconds": 4.3,
         "error_type": null
       },
       {
@@ -182,25 +155,17 @@
         "case": "not-an-invoice",
         "outcome": "refused",
         "correct": true,
-        "seconds": 1.34,
+        "seconds": 2.93,
         "error_type": null
-      },
-      {
-        "model": "nvidia/nemotron-3.5-super-vl:free",
-        "case": "eur-invoice",
-        "outcome": "no_answer",
-        "correct": null,
-        "seconds": 26.77,
-        "error_type": "ContentBlockedError"
       }
     ],
     "models": [
       {
-        "model": "baidu/ernie-5.5-flash-preview:free",
+        "model": "nvidia/nemotron-3.5-super-vl:free",
         "calls": 2,
         "no_answer": 2,
         "errors": {
-          "ProviderError": 2
+          "ProviderTimeoutError": 2
         },
         "answered": 0,
         "correct": 0,
@@ -208,21 +173,6 @@
         "slowest_seconds": null,
         "verdict": "not_judged",
         "why": "no_answers",
-        "placing": "dropped"
-      },
-      {
-        "model": "nvidia/nemotron-3.5-super-vl:free",
-        "calls": 3,
-        "no_answer": 2,
-        "errors": {
-          "ContentBlockedError": 2
-        },
-        "answered": 1,
-        "correct": 1,
-        "median_seconds": 14.1,
-        "slowest_seconds": 14.1,
-        "verdict": "failed",
-        "why": "unusable_answers",
         "placing": "kept"
       },
       {
@@ -234,29 +184,14 @@
         },
         "answered": 6,
         "correct": 6,
-        "median_seconds": 2.1,
-        "slowest_seconds": 3.6,
+        "median_seconds": 5.0,
+        "slowest_seconds": 6.4,
         "verdict": "passed",
         "why": "one_missed",
-        "placing": "added"
+        "placing": "kept"
       },
       {
-        "model": "liquid/lfm-3-1.7b:free",
-        "calls": 3,
-        "no_answer": 2,
-        "errors": {
-          "ContentBlockedError": 2
-        },
-        "answered": 1,
-        "correct": 1,
-        "median_seconds": 9.2,
-        "slowest_seconds": 9.2,
-        "verdict": "failed",
-        "why": "unusable_answers",
-        "placing": null
-      },
-      {
-        "model": "particle-ai/particle-1:free",
+        "model": "z-ai/glm-5.3:free",
         "calls": 2,
         "no_answer": 2,
         "errors": {
@@ -269,29 +204,44 @@
         "verdict": "not_judged",
         "why": "no_answers",
         "placing": null
+      },
+      {
+        "model": "liquid/lfm-3-1.7b:free",
+        "calls": 2,
+        "no_answer": 2,
+        "errors": {
+          "ContentBlockedError": 2
+        },
+        "answered": 0,
+        "correct": 0,
+        "median_seconds": null,
+        "slowest_seconds": null,
+        "verdict": "failed",
+        "why": "unusable_answers",
+        "placing": null
       }
     ],
     "chain_before": [
-      "baidu/ernie-5.5-flash-preview:free",
-      "nvidia/nemotron-3.5-super-vl:free"
+      "nvidia/nemotron-3.5-super-vl:free",
+      "meta/muse-ember-1.1:free"
     ],
-    "outcome": "changed",
-    "requests": 17
+    "outcome": "unchanged",
+    "requests": 13
   },
   "job": {
-    "checked": "2026-12-08T18:27:31Z",
+    "checked": "2026-12-15T01:44:33Z",
     "found": [
       "liquid/lfm-3-1.7b:free",
       "meta/muse-ember-1.1:free",
       "nvidia/nemotron-3.5-super-vl:free",
-      "particle-ai/particle-1:free"
+      "z-ai/glm-5.3:free"
     ],
     "outcome": "published"
   },
   "by": {
     "repository": "nickdesjardins/Invoice-Extraction-Service",
     "commit": "38158865626e81a1fdd9a4dc06aa1f472d6abada",
-    "run": "https://github.com/nickdesjardins/Invoice-Extraction-Service/actions/runs/48130007482"
+    "run": "https://github.com/nickdesjardins/Invoice-Extraction-Service/actions/runs/49440600792"
   },
   "quality_failures": [
     "nvidia/nemotron-3.5-super-vl:free"

@@ -1101,8 +1101,9 @@ result where every deployment can read it.
   check*. It runs every day at 06:17 UTC, when somebody starts it by hand, and after a push to
   `main` that changes a file the test is made of. Each run first decides whether a test is
   due. A test is due when nothing usable is published yet, when the last test is about a week
-  old, when the last test could confirm nothing and 20 hours have passed, or when OpenRouter's
-  list of free models has changed in a way that a test could act on. That means one of two
+  old, when the last test could confirm nothing and 20 hours have passed, when a model of the
+  chain failed its last test and 20 hours have passed, or when OpenRouter's list of free models
+  has changed in a way that a test could act on. That means one of two
   changes: a model of the published chain is no longer on the list, or a model that the last
   test did not see is on it while the chain still has a free place. Deciding costs nothing.
   When a test is due, the job runs the same test as the service, with the same rules, on the
@@ -1129,11 +1130,16 @@ A run turns red when the repository's owner has something to do. There are five 
 OpenRouter refuses the key. No tested chain younger than three weeks is published, and this
 run could not publish one. The job has no key, and the default chain or the published list is
 out of date. OpenRouter no longer offers any model of the chain, and no other free model
-passed. Or a model of the chain fails the test with the verdict *Failed*, for which one wrong
-answer is not enough. In that last case the chain is published all the same, because only a
+passed. Or a model of the chain fails the test twice in a row, or fails it while no other model
+of the chain passed. Failing is the verdict *Failed*, for which one wrong answer is not enough.
+In that last case the model keeps its place in the published chain all the same, because only a
 person can change its order. The reason is written in the run itself: open its first job, and
 read the end of the step *Decide, test, and write the file to publish*. The line begins
 `Failing this run on purpose:`.
+
+One failed test of a model, while another model of the chain passed, is a yellow warning and
+not a red run: free models do not always answer alike. The failure is recorded, and the next
+daily run tests the model again.
 
 A red run makes GitHub email the person who last changed the job's schedule, if their
 notifications for Actions are on. GitHub pauses scheduled workflows in a public repository

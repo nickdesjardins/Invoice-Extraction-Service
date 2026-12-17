@@ -3227,8 +3227,15 @@ def test_sentences_that_nothing_held_say_what_the_code_does() -> None:
     command = inspect.getsource(published_chain.main)
     assert '"--previous"' in command and '"--out"' in command and '"--force"' in command
     reasons = inspect.getsource(published_chain._job) + inspect.getsource(published_chain._quality_failure)
-    for words in ("younger than three weeks", "refused the API key", "this job has no key", "no longer offers any model", "Unresolved quality failure"):
+    for words in (
+        "younger than three weeks", "refused the API key", "this job has no key", "no longer offers any model",
+        "failed the test twice in a row", "no other model of the chain passed it",
+    ):
         assert words in reasons, words
+    # One failed test beside a model that passed is a yellow warning, and the next daily run tests again.
+    warned = inspect.getsource(published_chain._quality) + inspect.getsource(published_chain._still_recorded)
+    assert "_warn(" in warned and "_fail(" not in warned and "the next daily run tests" in warned
+    assert "previous.quality_failures and hours >= RETRY_AFTER_HOURS" in inspect.getsource(published_chain.due)
     suite_source = (PROJECT_ROOT / "tests" / "test_extract.py").read_text(encoding="utf-8")
     assert suite_source.count("def test_valid_invoice_text_parses_into_invoice_data(") == 1
     cascade = suite_source.split("async def test_primary_failure_cascades_to_fallback(")[0].rsplit("@pytest.mark.parametrize(", 1)[1]
@@ -3406,7 +3413,7 @@ def test_sentences_that_nothing_held_say_what_the_code_does() -> None:
             "The first then says that the published list `was not used`",
             "no tested chain younger than three weeks is published, the key was refused, the job has no key and the "
             "default chain or the list is out of date, OpenRouter offers no model of the chain any more, or a model "
-            "of the chain failed the test",
+            "of the chain failed the test twice in a row or while no other model of the chain passed",
             "A push that changes only `site/`, `docs/`, `README.md`, the workflows or the tests does not redeploy the service.",
         ],
     )

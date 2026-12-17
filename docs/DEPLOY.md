@@ -449,9 +449,15 @@ down the first time:
   A line that begins `Failing this run on purpose:` says which of five reasons it is: no
   tested chain younger than three weeks is published, the key was refused, the job has
   no key and the default chain or the list is out of date, OpenRouter offers no model of
-  the chain any more, or a model of the chain failed the test. The
+  the chain any more, or a model of the chain failed the test twice in a row or while no
+  other model of the chain passed. The
   [README, "The scheduled test"](../README.md#the-scheduled-test), says what each of
   them means. A red run without such a line means that the job itself broke.
+- **When a Model check run shows a yellow warning about a model of the chain:** nothing
+  to do yet. Either the model failed one test while another model of the chain passed
+  it, or it failed an earlier test and no test has judged it since. Free models do not
+  always answer alike. The failure is recorded, and the next daily run tests the model
+  again. If it fails again, the run is red.
 - **When two working models should change places,** or a model has to be replaced by
   one of your choice: that stays your decision, and it is made by measuring. The steps
   are in the [README, "When a model disappears"](../README.md#when-a-model-disappears).
@@ -484,6 +490,7 @@ down the first time:
 | A red cross on **Project page** at the first push | Pages was not switched on yet | Do Part 1, step 1. Then open the menu **Re-run jobs** on that run and click **Re-run failed jobs** |
 | A red cross on **Tests** | A test failed on GitHub's machine | Click the run, then the job `tests`. The end of the step "Run the test suite" names each test that failed. A PC without Node.js skips the 42 tests that run a page's script. On a PC that has Node.js, the same command shows every test that failed: `.\.venv\Scripts\python.exe -m pytest -q` |
 | **Model check** shows a yellow warning "this job has no key" | The secret is missing or has another name | Part 1, step 2 |
+| **Model check** shows a yellow warning that begins "A model of the chain failed this test" or "Recorded as failing" | A free model of the chain gave wrong or unusable answers in one test. It is recorded in `chain.json` | Nothing. The next daily run tests it again, and the run turns red if it fails again |
 | The live demo's address shows a loading page of Render's for about a minute | The service was asleep, and Render is starting it | Wait. This is why the project page is the address to give out |
 | The live demo's page says "The demo is busy" or "Today's share of live runs is used up", with the status 503 | The service's own ceiling on model calls was reached | Wait for the time it names. Scenarios that only simulate failures still work |
 | The live demo's page says **Models withdrawn** at the top right | OpenRouter no longer offers any model of the chain. The service looks for a replacement by itself, after a run that fails | Read the sentence under the model chain on that page: it says what the service has done about it so far. Then read the service's log ([USAGE.md, section 14](USAGE.md#14-reading-the-logs)) |

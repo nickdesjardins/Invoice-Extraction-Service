@@ -682,6 +682,8 @@ Starting is not testing. A test spends free requests, so one is due only for a r
 * the last test is six and a half days old, so that the daily run of the seventh day is the one
   that tests;
 * the last test could confirm nothing, and 20 hours have passed;
+* a model of the chain failed its last test, and 20 hours have passed, so that the next daily run
+  tests it again;
 * OpenRouter's list of free models has changed in a way that a test could act on;
 * someone started the workflow by hand and ticked "Test the free models now, even if no test is
   due".
@@ -763,16 +765,25 @@ reasons it is:
   built-in default chain is no longer listed, or the published list is three weeks old.
 * OpenRouter no longer offers any model of the chain, and no other free model passed the test.
   Services that read the list then have no model that works. The job tests again the next day.
-* A chain was published, and a model of it failed the test, which means that its verdict was
-  "Failed". One wrong answer is not enough for that. The chain is published all the same,
-  because a test never changes the order of a chain. Only a person can: by measuring again and
-  changing `DEFAULT_MODEL_CHAIN`.
+* A model of the chain failed the test twice in a row, or failed it while no other model of the
+  chain passed. Failing means that its verdict was "Failed", and one wrong answer is not enough
+  for that. A test that could not judge the model in between counts neither way. The model keeps
+  its place in the published chain all the same, because a test never changes the order of a
+  chain. Only a person can: by measuring again and changing `DEFAULT_MODEL_CHAIN`.
 
 A red run without such a line means that the job itself broke: an earlier step failed, or the
 command ended with a Python traceback. GitHub sends an email about a failed scheduled run to the
 person who last changed the schedule in the workflow file, if that person's notifications for
 Actions are switched on ([docs/DEPLOY.md](docs/DEPLOY.md#3-switch-githubs-emails-for-failed-runs-on)
 says where). A red "Model check" is how this project tells its owner that it needs a person.
+
+**What a yellow warning means.** Free models do not always answer alike. A model of the chain
+that fails one test while another model of the chain passes it is a warning, not a red run. The
+failure is recorded in `chain.json`, the next daily run tests the model again, and a pass clears
+it. If the model fails again, the run is red. A day without a test, or a test that could not
+judge the model, keeps the record and warns again. On 8 December 2026 the first model of the
+chain failed with unusable answers while the second passed. The old rule then turned eight daily
+runs red, until the model passed again on the 16th.
 
 **The 60-day pause.** GitHub pauses scheduled workflows in a public repository after 60 days
 without activity in the repository. It does not say whether the job's own commits on
@@ -789,7 +800,8 @@ runners, which is what this workflow uses. The test spends free requests of the 
 whose key is the secret: none on a day when no test is due, about 23 for a test of the four models
 that were listed on 7 October 2026, and 42 at the very most. One test a week is about 100 free
 requests a month. They come out of the same daily allowance as everything else that account does
-with free models.
+with free models. A model of the chain that failed a test adds one test a day, until it passes or
+leaves the chain.
 
 **Adding the secret.** The job needs one repository secret, `OPENROUTER_API_KEY`. On GitHub, open
 the repository, then *Settings*, *Secrets and variables*, *Actions*, and press "New repository
@@ -1362,8 +1374,12 @@ checks that it is closed.
 * `tests/test_published_chain.py` covers the published list from both ends. What the job writes
   is what a service reads. A file that fails a check is not used, and no file can stop a service
   from starting. A test is due only for a reason. The job fails on purpose when no model of the
-  chain is left, or when a model of the chain failed the test. The file also checks that the
-  workflow starts on every file that the test is made of, and that it publishes from `main` only.
+  chain is left, or when a model of the chain failed the test twice in a row or while no other
+  model of the chain passed. One failure beside a model that passed is a warning, and the model
+  is tested again the next day. The test of 8 to 16 December 2026 replays a week in which the
+  old rule turned eight runs red. With no answers from the model on the days in between, as on
+  the 15th, none is red now. The file also checks that the workflow starts on every file that
+  the test is made of, and that it publishes from `main` only.
 * `tests/test_models_page.py` covers the *Model upkeep* part of the page and the two routes
   behind it. The page has to have words for every code that the service can send, it may read
   only what the service sends, and no sentence of it may name a setting, a file or a key.

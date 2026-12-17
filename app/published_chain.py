@@ -6,10 +6,11 @@ again with an empty disk. So after a month of silence its models may all be gone
 and the first visitor would be the one to find out.
 
 To spare that visitor, a scheduled job on GitHub (``.github/workflows/model-check.yml``)
-runs the service's own test of the free models about once a week and writes what it
-found to one small file, ``chain.json``, on the ``tested-models`` branch of the
-repository. That file is the memory that lasts. A service reads it when it starts and
-after a failed request: one request, no key, no free request spent.
+runs the service's own test of the free models about once a week, and the next day again
+while a model of the chain is recorded as failing, and writes what it found to one small
+file, ``chain.json``, on the ``tested-models`` branch of the repository. That file is the
+memory that lasts. A service reads it when it starts and after a failed request: one
+request, no key, no free request spent.
 
 The file is a claim like any other. Nothing in it is used before it is checked:
 
@@ -53,7 +54,8 @@ MAX_BYTES = 64_000
 #: A full test is due once the last one is this old: six and a half days, so that the
 #: daily run of day seven is the one that tests.
 RETEST_AFTER_HOURS = 156
-#: After a test that showed nothing (every call turned away), the next daily run tries again.
+#: After a test that showed nothing (every call turned away), or while a model of the
+#: chain is recorded as failing, the next daily run tests again.
 RETRY_AFTER_HOURS = 20
 #: Two weekly tests missed. From here on the log and the page say how old the list is.
 STALE_AFTER_DAYS = 14
@@ -390,13 +392,15 @@ def due(
 
     A test spends free requests, so one is due only for a reason: nothing usable is
     published; the last test is about a week old; the last test showed nothing and a
-    day has passed; or OpenRouter's list changed in a way a test could act on. That
+    day has passed; a model of the chain is recorded as failing and a day has passed;
+    or OpenRouter's list changed in a way a test could act on. That
     is a model of the published chain leaving the list (it may have to go), or a
     model the last test did not see while the chain has a free place for it. A model
     that comes and goes outside a full chain changes nothing a test could change,
     and would otherwise cost a test at every change.
     What counts is the last *test*, not the last publication: a test that could
-    publish nothing is not repeated every day.
+    publish nothing is not repeated every day, and a model that failed is tested again
+    once a day, not at every run.
     """
     if forced:
         return True, "a test was asked for by hand"
@@ -408,6 +412,13 @@ def due(
         return True, f"the last test is {hours / 24:.1f} days old"
     if previous.job.get("outcome") != "published" and hours >= RETRY_AFTER_HOURS:
         return True, "the last test could confirm nothing"
+    if previous.quality_failures and hours >= RETRY_AFTER_HOURS:
+        # One wrong test of a free model is a warning (see _quality). The next daily run
+        # finds out whether it was a bad day or a model that has to go.
+        return True, (
+            f"a model of the chain failed its last judged test ({', '.join(previous.quality_failures)}); "
+            "testing it again"
+        )
     if listed is None:
         return False, "OpenRouter's list could not be read to see whether anything changed"
     seen = set(previous.job.get("found", ()))
@@ -483,11 +494,78 @@ def _quality_failures(
     return [model for model in chain if model in failed]
 
 
-def _quality_failure(models: Sequence[str]) -> int:
+def _quality(
+    previous: Optional[Published],
+    chain: Sequence[str],
+    rows: Sequence[Mapping[str, Any]],
+    recorded: Sequence[str],
+) -> int:
+    """After a test: whether wrong answers in ``chain`` turn the run red (1) or warn (0).
+
+    Free models do not always answer alike, so one failed test of a model is a warning
+    while another model of the chain passed that same test. The failure is recorded
+    (``recorded``, from :func:`_quality_failures`), and the next daily run tests the
+    model again (:func:`due`). The run is red in two cases:
+
+    * a model of the chain failed this test and the last test that judged it before
+      (a test that could not judge it in between counts neither way);
+    * a model of the chain failed this test, and no other model of the chain passed
+      it: visitors may have no model that answers right.
+
+    A recorded failure that this test could not judge is a warning.
+    """
+    verdicts = {row["model"]: row["verdict"] for row in rows}
+    failed = [model for model in chain if verdicts.get(model) == "failed"]
+    again = [model for model in failed if previous is not None and model in previous.quality_failures]
+    passed = [model for model in chain if verdicts.get(model) in ("passed", "slow")]
+    # A model that failed did not pass, so any model that passed is another one.
+    alone = [] if passed else failed
+    if again or alone:
+        return _quality_failure(again, alone)
+    if failed:
+        _warn(
+            f"A model of the chain failed this test: {', '.join(failed)}. Another model of the "
+            f"chain passed it ({', '.join(passed)}), so this is a warning: free models do not "
+            "always answer alike. The failure is recorded, the next daily run tests the model "
+            "again, and the run turns red if it fails again."
+        )
+    carried = [model for model in recorded if model not in failed]
+    if carried:
+        _still_recorded(
+            carried,
+            "this test could not judge it" + (", and another model of the chain passed" if passed else ""),
+        )
+    return 0
+
+
+def _still_recorded(models: Sequence[str], why: str) -> None:
+    """The warning for a recorded failure that no test judged again today."""
+    _warn(
+        f"Recorded as failing its last judged test: {', '.join(models)}. This is a warning, not "
+        f"a red run: {why}. The next daily run tests it again once {RETRY_AFTER_HOURS} hours have "
+        "passed since the last test. A pass clears the record, and the run turns red if the "
+        "model fails again."
+    )
+
+
+def _quality_failure(again: Sequence[str], alone: Sequence[str]) -> int:
+    """The red run for wrong answers: which case it is, which models, and what a person can do.
+
+    ``again`` failed two judged tests in a row; ``alone`` failed while no other model of
+    the chain passed. Every model in ``again`` is in ``alone`` when ``alone`` is not empty.
+    """
+    if alone:
+        case = (
+            f"a model of the chain failed the test, and no other model of the chain passed it: "
+            f"{', '.join(alone)}. Visitors may have no model that answers right"
+            + (f". For {', '.join(again)} it is the second judged test in a row" if again else "")
+        )
+    else:
+        case = f"a model of the chain failed the test twice in a row: {', '.join(again)}"
     return _fail(
-        f"Unresolved quality failure in the published chain: {', '.join(models)}. "
-        "A passing retest or removal from the chain is required; an inconclusive check "
-        "does not clear a wrong answer. Measure again and update DEFAULT_MODEL_CHAIN if needed."
+        f"{case}. A model stays recorded until it passes a test or leaves the chain; a test that "
+        "could not judge it does not count. A test never changes the order of a chain: measure "
+        "again and change DEFAULT_MODEL_CHAIN in app/config.py if needed (README, \"Model selection\")."
     )
 
 
@@ -519,8 +597,10 @@ async def _job(previous_path: Path, out_path: Path, forced: bool) -> int:
     outstanding = _quality_failures(previous, previous.chain if previous else default)
 
     def deferred() -> int:
+        # No test today: a recorded failure alone is a warning. A test is due again a
+        # day after the last one (due()), and that test decides.
         if outstanding:
-            return _quality_failure(outstanding)
+            _still_recorded(outstanding, "no test judged it today")
         return _fail(no_list) if stale else 0
 
     try:
@@ -625,12 +705,9 @@ async def _job(previous_path: Path, out_path: Path, forced: bool) -> int:
             f"Published chain: {', '.join(document['chain'])} "
             f"({record['requests']} free requests). {was}"
         )
-        wrong = document["quality_failures"]
-        if wrong:
-            # Published all the same: services need the date, and a test repairs a
-            # chain, it never reorders one. The owner is the one who can.
-            return _quality_failure(wrong)
-        return 0
+        # Published all the same, wrong answers or not: services need the date, and a
+        # test repairs a chain, it never reorders one. The owner is the one who can.
+        return _quality(previous, document["chain"], record["models"], document["quality_failures"])
 
     _warn(
         "The test could not confirm a working chain (no model of it passed), so the published "
@@ -647,8 +724,11 @@ async def _job(previous_path: Path, out_path: Path, forced: bool) -> int:
             "outcome": "nothing",
         }
         out_path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8", newline="\n")
-        if document["quality_failures"]:
-            return _quality_failure(document["quality_failures"])
+        # No model of this chain passed, so a model of it that failed now is red. A
+        # recorded failure this test could not judge is a warning, and the checks
+        # below still decide.
+        if _quality(previous, document["chain"], record["models"], document["quality_failures"]):
+            return 1
     silent = [row["model"] for row in record["models"] if not row["answered"]]
     if all(model in gone and model in silent for model in chain):
         # Two sources agree about every model of the chain, so this is not the weather.

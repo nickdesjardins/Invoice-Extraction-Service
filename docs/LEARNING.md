@@ -677,7 +677,9 @@ timer (§9.8 says why).
 **What this does not do.** It does not rank. When the first model is withdrawn, the old fallback
 leads until a person measures again. It does not demote a model that is still listed and has
 started to answer wrongly: a test shows that model as "Failed", and the model keeps its place.
-The scheduled test turns its run red when it sees that, so the owner hears of it.
+The scheduled test warns when it sees that once while another model of the chain passed, and
+turns its run red when it sees it twice in a row or with no other model passing, so the owner
+hears of it.
 It does not make a stand-in trustworthy: a stand-in answers real requests after one right
 answer. And it does nothing for a chain you named: naming models in `OPENROUTER_MODELS` fixes
 the chain and switches all of this off.
@@ -1590,12 +1592,14 @@ OpenRouter no longer offers it.
 
 **A test is due only for a reason** (`due()`), because a test spends free requests and deciding
 costs none. The job runs once a day. It tests when a person starts it by hand and asks for a
-test, and in four cases by itself:
+test, and in five cases by itself:
 
 - nothing usable is published;
 - the last test is about a week old;
 - the last test could confirm nothing, and 20 hours have passed, so that the next daily run
   tries again;
+- a model of the chain failed its last test, and 20 hours have passed, so that the next daily
+  run tests it again;
 - OpenRouter's list of free models has changed in a way that a test could act on. A test can
   take out a model that is gone, and it can fill a free place. So two changes count: a model
   of the published chain has left the list, or a model that the last test did not see is on
@@ -1613,6 +1617,13 @@ the key was refused, or when no chain younger than three weeks is published. A f
 run is the one thing GitHub tells an owner about, so the job uses it as its alarm. Each such end
 prints one line that begins `Failing this run on purpose:`, so that the owner can tell a reason
 from a crash. The README lists the five reasons under "The scheduled test".
+
+An alarm that rings for nothing gets ignored. Free models do not always answer alike, so one
+wrong test of a model, while another model of the chain passed that same test, is a yellow
+warning and not a red run. The failure is recorded, and the next daily run tests the model
+again. The run turns red when the model fails twice in a row, or when no other model of the
+chain passed. In December 2026 the older rule, red until the model passed again, turned eight
+daily runs red, while another model of the chain passed and the live demo kept working.
 
 **Treat every input as a claim, your own files included: check it, know what made it, and know
 how old it is.**

@@ -3,7 +3,8 @@
 #
 #   test     Decides whether a test of the free models is due: nothing is published
 #            yet, the last test is about a week old, the last test could confirm
-#            nothing, or OpenRouter's list of free models is not the one the last test
+#            nothing, a model of the chain failed its last test (tested again the next
+#            day), or OpenRouter's list of free models is not the one the last test
 #            saw. Deciding costs nothing and needs no key. The test itself is the
 #            service's own (app/model_testing.py): seven sample documents per model.
 #            It needs the repository secret OPENROUTER_API_KEY and spends free
@@ -31,10 +32,17 @@
 #   * OpenRouter refused the key;
 #   * there is no key, and no current confirmed published chain or a withdrawn default;
 #   * OpenRouter no longer offers any model of the chain, and no other model passed;
-#   * a model of the chain failed the test. The chain is published all the same, and
-#     only a person can change its order (README, "Model selection").
+#   * a model of the chain failed the test twice in a row, or failed it while no
+#     other model of the chain passed. The model keeps its place in the published
+#     chain all the same, and only a person can change the order (README, "Model
+#     selection").
 # A red run without such a line means that the job itself broke: a step before the
 # test failed, or the command ended with a Python traceback.
+#
+# A model of the chain that fails one test while another model of the chain passes
+# it gives a yellow warning, not a red run: free models do not always answer alike.
+# The failure is recorded in chain.json, the next daily run tests the model again,
+# and the run turns red if it fails again. A day without a test only warns about it.
 #
 # What this cannot do:
 #   * GitHub pauses scheduled workflows in a public repository after 60 days without

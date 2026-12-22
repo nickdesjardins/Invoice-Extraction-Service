@@ -225,20 +225,19 @@ async def pictures_of_every_state(
     Each story starts from a service that remembers nothing. The models answer as
     ``ScriptedEngine`` says; nothing here reaches a model or the network.
     """
-    threaded = asyncio.to_thread
 
-    async def in_memory_catalogue(function: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
-        # These World methods only read Python values. Sending them to an executor
-        # makes state coverage depend on thread scheduling while the picture watcher
-        # repeatedly serializes state: a fast Linux loop can starve the worker until
-        # the real five-second catalogue deadline expires. Keep real chooser logic
-        # and its timeout, but make the fake I/O deterministic. Other work still uses
-        # the executor; timeout/transport behavior is tested in test_model_chooser.
-        if function in (made.check_chain, made.free_models):
-            return function(*args, **kwargs)
-        return await threaded(function, *args, **kwargs)
+    async def at_once(function: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+        # In these stories the service sends three reads to a worker thread: OpenRouter's
+        # list, its pages and the day's count. Plain Python values answer them here, so
+        # they are answered in the event loop, every one of them. A thread would compete
+        # with the watcher of Pictures.during, which works at every turn of the loop, and
+        # on GitHub one waited past the service's own deadline of a few seconds, twice.
+        # The service then goes on without the answer: it refuses the button's test, for
+        # one, and the state that the story is about never comes. What an answer that is
+        # too late does is tested in test_budget.py and test_model_chooser.py.
+        return function(*args, **kwargs)
 
-    monkeypatch.setattr(asyncio, "to_thread", in_memory_catalogue)
+    monkeypatch.setattr(asyncio, "to_thread", at_once)
     pictures = Pictures(config)
     right = always("right")
 

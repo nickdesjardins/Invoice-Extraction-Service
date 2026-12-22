@@ -260,14 +260,15 @@
     "requests": 17
   },
   "job": {
-    "checked": "2026-12-19T12:08:56Z",
+    "checked": "2026-12-22T14:02:26Z",
     "found": [
       "liquid/lfm-3-1.7b:free",
       "nvidia/nemotron-3.5-super-vl:free",
+      "particle-ai/particle-1:free",
       "prime-intellect/intellect-4:free",
       "z-ai/glm-5.3:free"
     ],
-    "outcome": "published"
+    "outcome": "nothing"
   },
   "by": {
     "repository": "nickdesjardins/Invoice-Extraction-Service",

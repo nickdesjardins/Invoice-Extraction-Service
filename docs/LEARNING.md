@@ -108,15 +108,23 @@ code fences, apologies, and "Here's a thinking process:" preambles.
 
 We still handle this tier, because it happens even when you ask for better. See
 `parse_invoice_json` in [`app/extractors.py`](../app/extractors.py): it strips markdown fences,
-and if that fails it searches for a JSON object embedded in surrounding prose:
+and if that fails it looks for the invoice between the sentences, in `_object_in_prose`:
 
 ```python
-_TRAILING_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
+found, end = decoder.raw_decode(text, start)
 ```
 
-That regex exists because a real model in an early benchmark run (`nemotron-3.5-lightning`)
+`raw_decode` reads one complete JSON value from a given position and says where it ends. The
+function tries it at every `{` outside an invoice, because sentences can hold braces too: a model
+that adds "I left {tax_amount} as null" after a good answer must not lose that answer.
+
+This code exists because a real model in an early benchmark run (`nemotron-3.5-lightning`)
 answered with a chain of thought followed by valid JSON. Defensive parsing is not paranoia, it is
 a documented observation.
+
+It recovers, but it never picks. A reply with two different invoices is refused. So is one with a
+broken object in it, or with more JSON after the invoice, because that can be the real answer. The
+service then asks the next model: one more call costs less than a wrong invoice.
 
 ### Tier 2: JSON mode
 

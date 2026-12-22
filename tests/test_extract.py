@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from types import SimpleNamespace
 from typing import Any, Callable, Optional
 from unittest.mock import AsyncMock
@@ -34,6 +35,7 @@ from pydantic import ValidationError
 from app import extractors
 from app.config import Settings, get_settings
 from app.extractors import (
+    _INVOICE_KEYS,
     AllProvidersFailedError,
     ContentBlockedError,
     ExtractionDispatcher,
@@ -378,6 +380,10 @@ class TestInvoiceSchemas:
         assert set(item["required"]) == {"description", "quantity", "unit_price", "total"}
 
 
+_ANSWER = json.dumps(VALID_INVOICE_PAYLOAD)
+_OTHER_INVOICE = json.dumps({**VALID_INVOICE_PAYLOAD, "invoice_number": "OTHER-1"})
+
+
 class TestParseInvoiceJson:
     def test_strips_markdown_code_fences(self) -> None:
         fenced = "```json\n" + json.dumps(VALID_INVOICE_PAYLOAD) + "\n```"
@@ -394,6 +400,132 @@ class TestParseInvoiceJson:
             + json.dumps(VALID_INVOICE_PAYLOAD)
         )
         assert parse_invoice_json(noisy, provider="test").invoice_number == "NW-2024-0187"
+
+    @pytest.mark.parametrize(
+        ("before", "after"),
+        [
+            ("I fill {vendor_name} first, then {total_amount}.\n", ""),
+            ("", "\nI left {tax_amount} as null."),
+            ("Use {a}, and an empty {}. ", " Then {b}."),
+            ("Here you go:\n```json\n", "\n```\nI used {x} for blanks."),
+            ('Notes: {"currency_seen": "USD"}\n', ""),
+            ('So far: {"vendor_name": "Northwind"}. Now all of it:\n', ""),
+            ('My answer: {"invoice": ', "}\nThat is all."),
+            ("\\boxed{", "}"),
+        ],
+    )
+    def test_reads_the_invoice_between_sentences_with_braces(self, before: str, after: str) -> None:
+        """Braces in the sentences once cost a good answer: the parser took them for JSON."""
+        payload = {
+            **VALID_INVOICE_PAYLOAD,
+            "items": [
+                {"description": "Cable {3 m}", "quantity": 1, "unit_price": 5.0, "total": 5.0}
+            ],
+            "replaces": json.loads(_OTHER_INVOICE),
+        }
+        invoice = parse_invoice_json(before + json.dumps(payload) + after, provider="test")
+        assert invoice == InvoiceData.model_validate(payload)
+
+    def test_an_invoice_written_twice_is_one_invoice(self) -> None:
+        invoice = parse_invoice_json(f"Draft:\n{_ANSWER}\nFinal:\n{_ANSWER}", provider="test")
+        assert invoice.invoice_number == "NW-2024-0187"
+
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            f"Example: {_OTHER_INVOICE}\nAnswer: {_ANSWER}",
+            f"Answer: {_ANSWER}\nExample: {_OTHER_INVOICE}",
+            f'Example: {_OTHER_INVOICE}\nAnswer: {{"invoice": {_ANSWER}}}',
+            f'Answer: {{"invoice": {_ANSWER}}}\nExample: {_OTHER_INVOICE}',
+        ],
+    )
+    def test_two_different_invoices_in_one_reply_are_refused(self, reply: str) -> None:
+        """Nothing says which one is right, and a wrong invoice costs more than another call."""
+        with pytest.raises(SchemaValidationError, match="different invoices"):
+            parse_invoice_json(reply, provider="test")
+
+    @pytest.mark.parametrize(
+        "answer",
+        [
+            '{"vendor_name": "Acme", "invoice_number": "A-1", "total_amount": 12,50}',
+            '{"vendor_name": "Acme", "invoice_number": "A-1", "total_amo',
+            "{",
+            "{'vendor_name': 'Acme', 'invoice_number': 'A-1', 'total_amount': 12.5}",
+            '{vendor_name: "Acme", invoice_number: "A-1", total_amount: 12.5}',
+            '{\n  // the seller\n  "vendor_name": "Acme", "total_amount": 12.5}',
+            '{\\"vendor_name\\": \\"Acme\\", \\"total_amount\\": 12.5}',
+            "{\u201cvendor_name\u201d: \u201cAcme\u201d, \u201ctotal_amount\u201d: 12.5}",
+            '{, "vendor_name": "Acme", "total_amount": 12.5}',
+            '{"vendor_name": Acme, "total_amount": USD1250}',
+            "{vendor_name=Acme, total_amount=1250}",
+            '{"Acme", "A-1", 12.5}',
+            '"vendor_name": "Acme", "invoice_number": "A-1", "total_amount": 12.5}',
+        ],
+    )
+    def test_a_broken_answer_is_not_replaced_by_the_draft_before_it(self, answer: str) -> None:
+        with pytest.raises(SchemaValidationError, match="invalid JSON"):
+            parse_invoice_json(f"Draft: {_ANSWER}\nAnswer: {answer}", provider="test")
+
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            # The answer quotes another invoice, and the quotes in it are not escaped.
+            _ANSWER[:-1] + f', "notes": "The mail also holds {_OTHER_INVOICE}."}}',
+            # A wrapper breaks off after its example.
+            f'{{"example": {_OTHER_INVOICE}, "answer": ',
+            # Two invoices, and the first one has a thousands separator.
+            '[{"vendor_name": "Acme", "total_amount": 1,250.00}, ' + _OTHER_INVOICE + "]",
+        ],
+    )
+    def test_a_broken_answer_is_not_replaced_by_an_invoice_in_it_or_after_it(
+        self, reply: str
+    ) -> None:
+        with pytest.raises(SchemaValidationError, match="invalid JSON"):
+            parse_invoice_json(reply, provider="test")
+
+    @pytest.mark.parametrize(
+        "rest",
+        [
+            '\nI misread the total, it is {"total_amount": 1250.0}',
+            '\nThe tax is {"tax_amount": 82.0}',
+            '\nAnswer: {"vendor": "Acme", "number": "A-1", "total": 12.5}',
+            '\nThe text is not an invoice: {"error": "no invoice"}',
+            "\nThe text is not an invoice: {}",
+            # One brace too many in the middle: the tax, the lines and the currency would be lost.
+            ', "tax_amount": 28.0, "items": [], "currency": "EUR"}',
+        ],
+    )
+    def test_json_after_the_invoice_is_not_ignored(self, rest: str) -> None:
+        with pytest.raises(SchemaValidationError, match="invalid JSON"):
+            parse_invoice_json(_ANSWER + rest, provider="test")
+
+    def test_one_line_of_a_broken_invoice_is_not_taken_for_the_invoice(self) -> None:
+        line = json.dumps(VALID_INVOICE_PAYLOAD["items"][0])
+        broken = f'{{"vendor_name": "Acme", "total_amount": 12,50, "items": [{line}]}}'
+        with pytest.raises(SchemaValidationError, match="invalid JSON at position"):
+            parse_invoice_json(broken, provider="test")
+
+    def test_a_lone_object_in_prose_is_told_which_fields_it_lacks(self) -> None:
+        with pytest.raises(SchemaValidationError, match="invoice_number: Field required"):
+            parse_invoice_json('Result: {"vendor_name": "Acme"}', provider="test")
+
+    def test_a_code_fence_that_stays_open_is_read_quickly(self) -> None:
+        """The pattern once tried every way to divide the blank lines, which took 8 seconds."""
+        started = time.process_time()
+        with pytest.raises(SchemaValidationError):
+            parse_invoice_json("```json" + "\n" * 2000 + "{", provider="test")
+        assert time.process_time() - started < 1
+
+    def test_the_fields_that_mark_an_invoice_are_those_it_cannot_go_without(self) -> None:
+        def fails_without(name: str) -> bool:
+            payload = {key: value for key, value in VALID_INVOICE_PAYLOAD.items() if key != name}
+            try:
+                InvoiceData.model_validate(payload)
+            except ValidationError:
+                return True
+            return False
+
+        assert {name for name in InvoiceData.model_fields if fails_without(name)} == _INVOICE_KEYS
 
     @pytest.mark.parametrize(
         "raw", [None, "", "   ", "no json here at all", "[]", "42", '{"vendor_name": 1}']
@@ -683,6 +815,35 @@ async def test_primary_failure_cascades_to_fallback(
     assert fallback_triggered is True
     assert fake.models_called == [PRIMARY_MODEL, FALLBACK_MODEL]
     assert any(f"cascading to {FALLBACK_MODEL}" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        '{"a":' * 100_000,
+        '{"total_amount": ' + "7" * 5000 + "}",
+        json.dumps(
+            {
+                **VALID_INVOICE_PAYLOAD,
+                "items": [{"description": "Bolt", "quantity": 10**309, "unit_price": 1.5}],
+            }
+        ),
+        json.dumps({**VALID_INVOICE_PAYLOAD, "total_amount": float("nan")}),
+        json.dumps({**VALID_INVOICE_PAYLOAD, "tax_amount": float("inf")}),
+    ],
+    ids=["deep nesting", "total of 5000 digits", "quantity of 310 digits", "NaN", "infinity"],
+)
+@pytest.mark.asyncio
+async def test_a_value_that_cannot_be_used_cascades(
+    router: Callable[..., FakeRouter], reply: str
+) -> None:
+    """Python has other errors than a JSON error for these, or takes them for numbers."""
+    router({PRIMARY_MODEL: {"content": reply}, FALLBACK_MODEL: ok()})
+
+    invoice, model_used, _ = await extract_invoice(SAMPLE_INVOICE_TEXT)
+
+    assert invoice.invoice_number == "NW-2024-0187"
+    assert model_used == FALLBACK_MODEL
 
 
 @pytest.mark.asyncio

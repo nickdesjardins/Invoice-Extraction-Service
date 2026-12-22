@@ -936,12 +936,12 @@ try:
     payload: Any = json.loads(cleaned)
 except json.JSONDecodeError as exc:
     # Recover the JSON object from surrounding prose before giving up.
-    match = _TRAILING_OBJECT_RE.search(cleaned)
+    payload = _object_in_prose(cleaned, provider=provider)
 ```
 
 `try` runs code that may fail. If decoding fails with `JSONDecodeError`, `except`
 receives that exception as `exc`. Successful decoding skips the `except` block.
-The full function then either parses the candidate object or raises
+The full function then either goes on with the recovered object or raises
 `SchemaValidationError`.
 
 Read the full function in this order:
@@ -954,9 +954,16 @@ Read the full function in this order:
 6. Call `InvoiceData.model_validate(payload)`.
 7. Translate a Pydantic validation failure into the service's own exception type.
 
-The recovery regex is greedy: it matches from an opening brace through the last
-closing brace it can reach. It is not a general parser for multiple JSON objects
-or balanced braces; `json.loads` still has to validate the extracted text.
+The recovery is in `_object_in_prose`. At every `{` outside an invoice it calls
+`json.JSONDecoder().raw_decode`, which reads one complete JSON value from that
+position and returns it with the position where it ends. A word in braces, such as
+`{total}`, is not JSON and is skipped. A reply with a broken object, with two
+different invoices, or with more JSON after the invoice is refused, because the code
+cannot know which part is right.
+
+A few replies make Python raise something else, such as `RecursionError` for JSON
+nested thousands of levels deep. The caller, `BaseExtractor.extract`, catches those
+and raises `SchemaValidationError` too, so the next model is asked.
 
 **Run:** deliberately cause and catch a parsing failure:
 

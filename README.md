@@ -1191,6 +1191,8 @@ for model in chain:
 | `finish_reason` `length` / `content_filter`   | `ContentBlockedError`        | Truncated or refused                             |
 | `response_format` rejected (400)              | `SchemaValidationError`      | Model lacks structured-output support            |
 | Empty / non-JSON / schema-invalid output      | `SchemaValidationError`      | `parse_invoice_json` + Pydantic                  |
+| Different invoices, or JSON after the invoice | `SchemaValidationError`      | `parse_invoice_json`: it never picks one         |
+| NaN, or a number of thousands of digits       | `SchemaValidationError`      | `BaseExtractor.extract`                          |
 | Model says "this is not an invoice"           | `UnparseableTextError`       | `InvoiceData.is_empty`                           |
 | Missing `OPENROUTER_API_KEY`                  | `ProviderNotConfiguredError` | Skipped without a network call                   |
 

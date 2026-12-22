@@ -236,22 +236,73 @@ def strict_json_schema() -> dict[str, Any]:
 # Parsing
 # ---------------------------------------------------------------------------
 
-_CODE_FENCE_RE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL | re.IGNORECASE)
-#: Some reasoning models emit a chain of thought before the JSON despite the
-#: instructions; recover the last balanced object rather than failing the call.
-_TRAILING_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
+#: White space is stripped outside the pattern. Inside it, a long run of blank lines without a
+#: closing fence took seconds.
+_CODE_FENCE_RE = re.compile(r"```(?:json)?(.*)```", re.DOTALL | re.IGNORECASE)
+#: The fields that no invoice can go without. In a reply that mixes prose and JSON, an
+#: object is an invoice only when it has all three.
+_INVOICE_KEYS = frozenset({"vendor_name", "invoice_number", "total_amount"})
+#: Words in braces like ``{total}``, or a brace right before another one. Any other brace that
+#: does not open valid JSON opens a broken object.
+_WORDS_IN_BRACES_RE = re.compile(r"\{(?:[^{}\"':=]*\}|\s*\{)")
+#: JSON after the invoice: a field name with its colon, or an empty object.
+_MORE_JSON_RE = re.compile(r"\"\s*:|\{\s*\}")
 
 
 def _strip_code_fences(raw: str) -> str:
-    match = _CODE_FENCE_RE.match(raw)
-    return match.group(1) if match else raw.strip()
+    match = _CODE_FENCE_RE.fullmatch(raw.strip())
+    return match.group(1).strip() if match else raw.strip()
+
+
+def _object_in_prose(text: str, *, provider: str) -> Optional[dict[str, Any]]:
+    """The JSON object that a reply holds between sentences, or ``None``.
+
+    Some reasoning models write their thoughts around the JSON despite the instructions,
+    and those can hold braces of their own. So every ``{`` outside an invoice is tried in
+    turn, also those inside another object, because that can be a wrapper.
+
+    A wrong invoice costs more than asking the next model, so nothing is guessed. Two
+    different invoices in one reply are an error. A broken object anywhere gives ``None``,
+    because it can be the answer. So does JSON after the invoice: it can be a correction, the
+    rest of an invoice that was closed too early, or the answer itself after an example.
+    """
+    decoder = json.JSONDecoder()
+    invoices: list[dict[str, Any]] = []
+    incomplete: Optional[dict[str, Any]] = None
+    rest = ""
+    start = text.find("{")
+    while start != -1:
+        try:
+            found, end = decoder.raw_decode(text, start)
+        except json.JSONDecodeError:
+            if not _WORDS_IN_BRACES_RE.match(text, start):
+                return None
+            end = start + 1
+        else:
+            if _INVOICE_KEYS <= found.keys():
+                invoices.append(found)
+                rest = text[end:]
+            else:
+                if _INVOICE_KEYS & found.keys():
+                    incomplete = found
+                end = start + 1
+        start = text.find("{", end)
+
+    if any(invoice != invoices[0] for invoice in invoices):
+        raise SchemaValidationError(
+            "model returned different invoices in one reply", provider=provider
+        )
+    if _MORE_JSON_RE.search(rest):
+        return None
+    # Without an invoice, validation says which fields an incomplete one lacks.
+    return invoices[0] if invoices else incomplete
 
 
 def parse_invoice_json(raw: Optional[str], *, provider: str) -> InvoiceData:
     """Turn a model's raw text into a validated :class:`InvoiceData`.
 
-    Raises :class:`SchemaValidationError` for empty output, invalid JSON, or JSON
-    that fails Pydantic validation.
+    Raises :class:`SchemaValidationError` for empty output, invalid JSON, two different
+    invoices in one reply, or JSON that fails Pydantic validation.
     """
     if raw is None or not raw.strip():
         raise SchemaValidationError("model returned an empty response", provider=provider)
@@ -261,15 +312,8 @@ def parse_invoice_json(raw: Optional[str], *, provider: str) -> InvoiceData:
         payload: Any = json.loads(cleaned)
     except json.JSONDecodeError as exc:
         # Recover the JSON object from surrounding prose before giving up.
-        match = _TRAILING_OBJECT_RE.search(cleaned)
-        if not match:
-            raise SchemaValidationError(
-                f"model returned invalid JSON at position {exc.pos}: {exc.msg}",
-                provider=provider,
-            ) from exc
-        try:
-            payload = json.loads(match.group(0))
-        except json.JSONDecodeError:
+        payload = _object_in_prose(cleaned, provider=provider)
+        if payload is None:
             raise SchemaValidationError(
                 f"model returned invalid JSON at position {exc.pos}: {exc.msg}",
                 provider=provider,
@@ -373,7 +417,17 @@ class BaseExtractor(ABC):
         except Exception as exc:  # noqa: BLE001 - deliberately broad: every SDK error must be classified
             raise self._translate_error(exc) from exc
 
-        invoice = parse_invoice_json(raw, provider=self.provider)
+        try:
+            invoice = parse_invoice_json(raw, provider=self.provider)
+            # NaN and infinity pass as numbers so far, but JSON has no way to write them.
+            json.dumps(invoice.model_dump(), allow_nan=False)
+        except (ValueError, OverflowError, RecursionError) as exc:
+            # Python also raises these for a number of hundreds or thousands of digits, and for
+            # JSON nested thousands of levels deep.
+            raise SchemaValidationError(
+                f"{self.model} returned a value that cannot be used ({type(exc).__name__})",
+                provider=self.provider,
+            ) from exc
         elapsed_ms = (time.perf_counter() - started) * 1000
 
         if invoice.is_empty:

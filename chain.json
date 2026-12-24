@@ -260,7 +260,7 @@
     "requests": 17
   },
   "job": {
-    "checked": "2026-12-23T13:14:38Z",
+    "checked": "2026-12-24T13:54:52Z",
     "found": [
       "liquid/lfm-3-1.7b:free",
       "nvidia/nemotron-3.5-super-vl:free",
